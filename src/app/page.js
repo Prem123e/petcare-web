@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { X, CheckCircle2 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 
 const PET_SIZES = {
   small: { label: 'Small (up to 10 kg)', addon: 0 },
@@ -36,6 +37,7 @@ const SERVICES = [
 const TIME_SLOTS = ['09:00 AM', '11:30 AM', '02:30 PM', '05:00 PM'];
 
 export default function HomePage() {
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [petSize, setPetSize] = useState('small');
   const [activeService, setActiveService] = useState(null);
   const [petName, setPetName] = useState('');
@@ -62,7 +64,7 @@ export default function HomePage() {
     setError('');
   }
 
-  function handleSubmit(e) {
+ async function handleSubmit(e) {
     e.preventDefault();
     const cleanPhone = phone.replace(/\D/g, '');
     if (!petName.trim()) {
@@ -82,28 +84,39 @@ export default function HomePage() {
       return;
     }
 
-    setConfirmed({
-      serviceTitle: activeService.title,
-      totalPrice: activeService.basePrice + sizeAddon,
-      petSizeLabel: PET_SIZES[petSize].label,
-      petName: petName.trim(),
-      phone: cleanPhone,
-      date,
-      slot,
-    });
+    setIsSubmitting(true);
     setError('');
-    setConfirmed({
-      serviceTitle: activeService.title,
-      totalPrice: activeService.basePrice + sizeAddon,
-      petSizeLabel: PET_SIZES[petSize].label,
-      petName: petName.trim(),
-      phone: cleanPhone,
-      date,
-      slot,
-    });
-    setError('');
-  }
 
+    const totalPrice = activeService.basePrice + sizeAddon;
+    const { error: dbError } = await supabase.from('bookings').insert([
+      {
+        service_title: activeService.title,
+        pet_size: PET_SIZES[petSize].label,
+        pet_name: petName.trim(),
+        phone: cleanPhone,
+        booking_date: date,
+        time_slot: slot,
+        total_price: totalPrice,
+      },
+    ]);
+
+    setIsSubmitting(false);
+
+    if (dbError) {
+      setError(`Could not save booking: ${dbError.message}`);
+      return;
+    }
+
+    setConfirmed({
+      serviceTitle: activeService.title,
+      totalPrice,
+      petSizeLabel: PET_SIZES[petSize].label,
+      petName: petName.trim(),
+      phone: cleanPhone,
+      date,
+      slot,
+    });
+  }
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -300,10 +313,12 @@ export default function HomePage() {
                 </div>
 
                 <button
+
                   type="submit"
-                  className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
+                  disabled={isSubmitting}
+                  className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
                 >
-                  Confirm Booking (₹{activeService.basePrice + sizeAddon})
+                  {isSubmitting ? 'Saving Booking...' : `Confirm Booking (₹${activeService.basePrice + sizeAddon})`}
                 </button>
               </form>
             )}
